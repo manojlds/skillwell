@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "skillwell": {
+      "command": "node",
+      "args": ["--import", "tsx", "src/server.ts"]
+    }
+  }
+}
