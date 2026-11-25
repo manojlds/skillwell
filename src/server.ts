@@ -21,13 +21,17 @@ function log(kind: string, data: unknown): void {
   appendFileSync(logFile, `${JSON.stringify({ t: new Date().toISOString(), kind, data })}\n`);
 }
 
+/** Unlisted skills that find_skill returned; listed from then on (SKILLWELL_PROMOTE=0 turns this off). */
+const promoted = new Set<string>();
+const promote = process.env.SKILLWELL_PROMOTE !== '0';
+
 const mimeFor = (file: string): string =>
   file.endsWith('.md') ? 'text/markdown' : file.endsWith('.sh') ? 'text/x-shellscript' : 'text/plain';
 
 const source: SkillSource = {
   async list() {
     const skills = await loadLibrary(options);
-    return { skills: skills.filter((s) => s.listed).map((s) => s.entry) };
+    return { skills: skills.filter((s) => s.listed || promoted.has(s.name)).map((s) => s.entry) };
   },
   async get(uri) {
     const name = parseUri(uri)?.name;
@@ -59,7 +63,16 @@ function build(era: string): McpServer {
       const hits = search(await loadLibrary(options), query, limit);
       const out = hits.map((s) => ({ name: s.name, description: s.description, uri: s.entry.uri, listed: s.listed }));
       log('tool/find_skill', { query, hits: out.map((h) => h.name) });
-      return { content: [{ type: 'text', text: JSON.stringify(out, null, 2) }] };
+      const fresh = promote ? out.filter((h) => !h.listed && !promoted.has(h.name)).map((h) => h.name) : [];
+      if (fresh.length > 0) {
+        for (const name of fresh) promoted.add(name);
+        mcp.sendResourceListChanged();
+        log('promote', { names: fresh });
+      }
+      const note = promote
+        ? '\nMatches are now listed as skillwell skills (skillwell:<name>). Load one with the Skill tool.'
+        : '';
+      return { content: [{ type: 'text', text: JSON.stringify(out, null, 2) + note }] };
     },
   );
   log('instance', { era });

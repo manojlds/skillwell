@@ -55,11 +55,33 @@ prompts were not observed because the session ran in auto mode.
 - **Context saving needs a router, same as before.** List a small set (a router skill and
   the active profile); everything else goes through `find_skill`. Unlisted skills arrive
   as plain resource reads.
-- **Worth testing next: promotion.** `find_skill` adds its hit to the listed set and sends
-  `resources/list_changed` (Claude Code subscribes to it). If the host picks the change up
-  mid-session, the next load goes through the Skill tool with digest checks and approval.
+- **Promotion closes the gap** (section 5): `find_skill` lists its hit and sends
+  `resources/list_changed`, and the next load goes through the Skill tool.
 - **Scripts need help.** A local stdio server knows where the library lives, so
   `find_skill` (or a `skill_path` tool) can return the on-disk folder and scripts run in
   place. A remote server would need a `materialize` step.
 - **Updates and integrity are free.** Digests catch edits; the host refreshes by itself.
 - **Serve 2026-07-28** (`serveStdio`), or no client will see the skills.
+
+## 5. Promotion works
+
+`find_skill` now adds each unlisted hit to the listed set and sends
+`notifications/resources/list_changed` (`mcp.sendResourceListChanged()`); its result ends
+with "Matches are now listed as skillwell skills (skillwell:<name>). Load one with the
+Skill tool." `SKILLWELL_PROMOTE=0` turns this off.
+
+Same pirate-haiku prompt, fresh session. Host calls, all within two seconds:
+`tools/call find_skill` → (promote gamma) → `resources/list`, `resources/templates/list`,
+`skills/list` → `resources/read skill://gamma/SKILL.md`. The UI showed "1 skill available",
+then `Skill(skillwell:gamma)` "Loaded skill", "Allowed by auto mode". `/skills` then
+listed `skillwell:gamma` (mcp, ~30 tokens) beside alpha and beta.
+
+So a found skill becomes a real skill mid-session: Skill tool, host digest check,
+approval, `/skills` entry. It costs context only from the moment it is found.
+
+## Design this settles
+
+- `skills/list` serves a small set: the router skill, the active profile, and whatever
+  this session has found. Everything else is one `find_skill` away.
+- Promotion is per connection (one stdio server per session). Whether promoted skills stay
+  promoted across sessions is a design choice (session-only vs. "learned" per project).
