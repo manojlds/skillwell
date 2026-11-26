@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -22,7 +23,8 @@ import { search } from './search.ts';
 import { serve } from './server.ts';
 import { sortLearned, topLearned } from './tiers.ts';
 
-const VERSION = '0.1.0';
+// package.json sits one level up from both src/cli.ts and dist/cli.js.
+const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 
 const HELP = `skillwell ${VERSION}: one skill library, served over MCP
 

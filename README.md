@@ -136,6 +136,21 @@ The research and the Claude Code experiments behind the design are in
 [docs/research.md](docs/research.md) and [docs/spike-results.md](docs/spike-results.md);
 the throwaway spike server is in `spike/` (`npm run spike:smoke`).
 
+## Releasing
+
+Releases are published from GitHub Actions only, never from a laptop.
+
+1. Actions → **Release** → *Run workflow* on `main`, choosing a bump (`patch`, `minor`, `major`,
+   a `pre*` bump for an `rc` published under the `next` tag, or `none` to publish the version
+   already in `package.json`).
+2. It runs the checks, bumps the version, publishes to npm, pushes the `release x.y.z` commit
+   and `vx.y.z` tag, and creates a GitHub release with generated notes.
+
+npm authenticates through [trusted publishing](https://docs.npmjs.com/trusted-publishers)
+(OIDC; provenance is attached automatically), configured on npmjs.com for this repo and
+`release.yml`. CI (`ci.yml`) runs typecheck, tests, build and an install of the packed tarball
+on Node 22 and 24 for every push and pull request.
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).

@@ -1,0 +1,79 @@
+name: Release
+
+# Run from the Actions tab: bumps the version, publishes to npm, then pushes the
+# version commit and tag and creates a GitHub release with generated notes.
+#
+# npm auth: trusted publishing (OIDC) once it is configured on npmjs.com for this
+# workflow file. Until then (the very first publish), an NPM_TOKEN repo secret.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump (none = publish the version already in package.json)
+        type: choice
+        options: [patch, minor, major, prepatch, preminor, premajor, prerelease, none]
+        default: patch
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write # push the version commit and tag, create the release
+  id-token: write # npm trusted publishing
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - name: Use an npm with trusted publishing
+        run: npm install -g npm@latest && npm --version
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Bump version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ "$BUMP" != none ]; then
+            npm version "$BUMP" --preid rc -m "release %s"
+          else
+            v0=$(node -p 'require("./package.json").version'); git tag -a "v$v0" -m "release $v0"
+          fi
+          v=$(node -p 'require("./package.json").version')
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [[ "$v" == *-* ]]; then echo "tag=next" >> "$GITHUB_OUTPUT"; else echo "tag=latest" >> "$GITHUB_OUTPUT"; fi
+          if npm view "skillwell@$v" version > /dev/null 2>&1; then
+            echo "::error::skillwell@$v is already on npm"; exit 1
+          fi
+
+      # prepack builds dist/; prepublishOnly runs typecheck and tests again.
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public --tag ${{ steps.version.outputs.tag }}
+
+      - name: Push version commit and tag
+        run: git push --follow-tags origin HEAD:main
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$V" --title "v$V" --generate-notes \
+            $([[ "$V" == *-* ]] && echo --prerelease)
