@@ -1,156 +1,144 @@
-# skillwell
+<div align="center">
 
-One well of agent skills, served over MCP to every agent you use.
+# 🪣 skillwell
 
-Keep every skill you use in one library: your own and packs from git or local folders,
-locked to a commit and a tree hash. skillwell serves them through the MCP Skills extension
-(SEP-2640, `io.modelcontextprotocol/skills`). Only a few skills are listed up front, so a
-large library costs almost no context; the agent finds the rest with `find_skill`, and
-each match becomes a real skill for the rest of the session.
+**Every agent skill you own. Almost none of the context.**
 
-Works today with Claude Code ≥ v2.1.331 in interactive sessions (MCP skills are a public
-beta; not in `claude -p`, cloud sessions or the Agent SDK).
+One library for all your skills, served over MCP. Your agent sees a handful,
+finds the rest the moment it needs them, and loads each one as a real skill.
 
-## Install
+[![npm](https://img.shields.io/npm/v/skillwell?color=cb3837&logo=npm)](https://www.npmjs.com/package/skillwell)
+[![CI](https://github.com/manojlds/skillwell/actions/workflows/ci.yml/badge.svg)](https://github.com/manojlds/skillwell/actions/workflows/ci.yml)
+[![node](https://img.shields.io/node/v/skillwell?logo=node.js&logoColor=white)](package.json)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-Once it's on npm (not published yet):
+</div>
+
+---
+
+## Why
+
+Every skill an agent lists costs context in **every** session, used or not. In Claude Code
+that's about 170 tokens a skill, so a modest 24-skill library is ~4k tokens gone before you
+type, and it grows with every skill you add.
+
+skillwell lists only a router (~50 tokens), plus the skills you pin. When a task comes up, the
+agent calls `find_skill`, and the best match becomes a **real skill** on the spot: it shows in
+`/skills`, loads through the Skill tool, asks for approval, and runs its bundled scripts.
+
+```mermaid
+flowchart LR
+    U(["“Merge these two PDFs”"]) --> A[Agent]
+    A -- "find_skill('merge pdf')" --> S[(skillwell<br/>library)]
+    S -- "pdf is now listed" --> A
+    A -- "Skill: skillwell:pdf" --> D["Done, using the<br/>pdf skill's scripts"]
+```
+
+In testing, with prompts that never mentioned skillwell, Claude found and loaded
+`internal-comms` for a team update and `brand-guidelines` for a styling question on its own.
+
+## Quick start
 
 ```bash
-npx skillwell init
-claude mcp add -s user skillwell -- npx -y skillwell serve
+npx skillwell init                                         # create ~/.skillwell
+npx skillwell add anthropics/skills                        # add a pack of skills
+claude mcp add -s user skillwell -- npx -y skillwell serve # serve it to Claude Code
 ```
 
-From a checkout:
+Start a new Claude Code session and just work. `/skills` shows `skillwell:skillwell`; ask for
+something a skill covers ("make a slide deck", "fill in this PDF form") and watch it appear.
+
+> [!NOTE]
+> MCP skills are a public beta: Claude Code v2.1.331 or later, in interactive sessions.
+> Elsewhere (`claude -p`, the Agent SDK, other MCP clients) the same library works through the
+> `find_skill` and `get_skill` tools.
+
+## ✨ Features
+
+| | |
+|---|---|
+| 🔎 **Find on demand** | BM25 search over names, descriptions and skill bodies; the top match is listed mid-session. |
+| 🧠 **Learns per project** | Optionally remember what a project uses; least recently used skills drop back out. |
+| 📌 **Pins and profiles** | Always list a skill here, or switch on a named set like `web` or `docs`. |
+| 📦 **Any source** | GitHub repos, folders, single skills, browser links, skills.sh links, any git URL, local folders. |
+| 🔒 **Locked** | Every pack is pinned to a commit and a tree hash; `doctor` spots hand edits, `update` restores. |
+| 🚚 **Bring your skills** | `import` pulls in `~/.claude/skills` and `~/.agents/skills`, with undo. |
+| 🛠️ **Scripts just work** | `${CLAUDE_SKILL_DIR}` is filled in, so bundled scripts run from the library. |
+
+## Add skills
 
 ```bash
-git clone https://github.com/manojlds/skillwell.git && cd skillwell && npm install
-npm link                      # puts `skillwell` on your PATH
-skillwell init
-claude mcp add -s user skillwell -- skillwell serve
+skillwell add anthropics/skills                      # a whole GitHub repo
+skillwell add anthropics/skills@pdf                  # one skill from it
+skillwell add anthropics/skills --skill pdf --skill docx --as office
+skillwell add https://github.com/anthropics/skills/tree/main/skills/pdf   # paste from the browser
+skillwell add https://skills.sh/anthropics/skills/pdf                     # or from skills.sh
+skillwell add git@github.com:acme/skills.git --ref v2 --path skills --as acme
+skillwell add ~/my-skills --as mine                  # a local folder
 ```
 
-In a checkout, `bin/skillwell.mjs` runs `src/` through tsx, so edits apply at once. The published
-package ships only the compiled `dist/` (`npm run build`, which `npm pack` and `npm publish` run
-first) and needs Node 22 or later.
-
-## Move your existing skills in
+Your own skills live in `~/.skillwell/skills/<name>/SKILL.md`. Already have some?
 
 ```bash
-skillwell import --dry-run     # what it would take from ~/.claude/skills and ~/.agents/skills
-skillwell import               # copy them in as own/<name>
-skillwell import --move        # copy, then move the originals out so agents stop listing them natively
-skillwell import --undo ~/.skillwell/.imported/<time>   # put them back
+skillwell import --dry-run   # see what it would take from ~/.claude/skills and ~/.agents/skills
+skillwell import --move      # bring them in, and stop agents listing them natively
 ```
 
-Links are followed (a skill reached twice is imported once), and app-managed folders such as
-`~/.claude/skills/synced` are left alone.
-
-## Use
+## Everyday commands
 
 ```bash
-skillwell add anthropics/skills          # GitHub owner/repo
-skillwell add https://host/x.git --ref v2 --path skills --as team
-skillwell add ~/my-skills --as mine      # a local folder (copied; `update` copies again)
-skillwell add anthropics/skills@pdf      # one skill (also --skill, repeatable)
-skillwell add anthropics/skills/skills/pdf
-skillwell add https://github.com/anthropics/skills/tree/main/skills/pdf
-skillwell add https://skills.sh/anthropics/skills/pdf
-# your own skills: ~/.skillwell/skills/<name>/SKILL.md (pack "own")
-
-skillwell list                           # every skill, with [pinned] / [disabled]
-skillwell find merge pdf                 # what find_skill would return
-skillwell update [pack]                  # fetch again, refresh the lock
-skillwell doctor                         # packs vs lock, skills that can't be served
+skillwell find merge pdf          # what find_skill would return
+skillwell list                    # every skill, tagged [pinned] / [profile x] / [disabled]
+skillwell pin skills/pdf          # always list it in this project
+skillwell profile set web agent-browser/agent-browser skills/webapp-testing
+skillwell profile use web         # list that set here
+skillwell promotion remember      # remember what this project finds
+skillwell update                  # fetch packs again
+skillwell doctor                  # check everything
 ```
 
-## What gets listed
+The full command list, every source form, how listing and search work, and the on-disk layout
+are in **[docs/reference.md](docs/reference.md)**.
 
-`skills/list` serves, per project (the folder the server starts in, or `$SKILLWELL_PROJECT`):
+## Claude Code permissions
 
-| Tier | Listed when | Managed with |
-|---|---|---|
-| Router (`skillwell:skillwell`) | always | built in |
-| Pinned | always, in this project | `skillwell pin/unpin <pack/skill>` |
-| Learned | remembered from earlier sessions, most recently used first, up to `learnedCap` (20) | `skillwell learned`, `skillwell forget <id>/--all` |
-| Found this session | the best `find_skill` matches (`promoteTop`, default 2) | automatic |
+Claude Code asks before it calls an MCP tool, and before it reads or runs files outside your
+project, which includes a skill's scripts in `~/.skillwell`. To skip those prompts, add to
+`~/.claude/settings.json`:
 
-Everything else is search-only: `skills/get` and resource reads still answer for it.
-
-**Search** ranks with BM25F over each skill's name, description and the start of its SKILL.md
-(name counts most), with light stemming and stopwords. Sentences in a description that disclaim
-a use ("Do NOT use for PDFs") are left out of the index. Only matches scoring at least two-thirds
-of the best are listed; the rest come back from `find_skill` for `get_skill`.
-
-**Profiles** are named sets of skills in the library that a project can switch on together.
-A profile's skills are listed like pins in every project that uses it:
-
-```bash
-skillwell profile set web agent-browser/agent-browser skills/webapp-testing skills/frontend-design
-skillwell profile use web               # this project lists those three up front
-skillwell profile                        # show profiles and which this project uses
-skillwell profile drop web
+```json
+{
+  "permissions": {
+    "allow": [
+      "mcp__skillwell__find_skill",
+      "mcp__skillwell__get_skill",
+      "Read(~/.skillwell/**)"
+    ],
+    "deny": ["Read(~/.skillwell/**/.env)", "Read(~/.skillwell/**/.env.*)"],
+    "additionalDirectories": ["/home/you/.skillwell"]
+  }
+}
 ```
 
-**Promotion** decides whether found skills are remembered:
-
-```bash
-skillwell promotion session            # this project: found skills last for the session (default)
-skillwell promotion remember           # this project: remember them in .skillwell/learned.yaml
-skillwell promotion remember --global  # library default
-```
-
-Commit `.skillwell/` to share pins and learned skills with your team, or gitignore it.
-
-## How it serves skills
-
-- Skill URIs are `skill://<pack>/<skill>/<file>`; Claude Code shows them as `skillwell:<skill>`.
-- `${CLAUDE_SKILL_DIR}` in a skill's markdown is filled in with its folder on disk (MCP hosts
-  leave it empty), and `find_skill` returns that folder, so bundled scripts run in place.
-- Published skills that break the spec are served fixed, with a note in `doctor`: `name`
-  set to the folder name, `description` cut to 1024 characters.
-- Every file carries a sha256 digest; Claude Code refreshes a skill whose files changed.
-- Clients without MCP skills (`claude -p`, the Agent SDK, other agents with MCP tools) use the
-  tools instead: `find_skill` to search, `get_skill` to load the instructions and folder. The
-  server's MCP instructions tell the model to search before a task a skill might cover.
-
-## Layout
-
-```
-~/.skillwell/                   ($SKILLWELL_HOME)
-  skillwell.yaml                promotion, learnedCap, promoteTop, packs, disabled
-  skillwell.lock.json           commit + tree hash per pack
-  skills/<name>/                your own skills
-  packs/<pack>/<skill>/         fetched packs
-<project>/.skillwell/
-  config.yaml                   promotion, learnedCap, pinned
-  learned.yaml                  remembered skills and when each was last used
-```
+Put your real home folder in `additionalDirectories`. The `deny` rules keep secrets that a skill's setup may leave in the library out of reach.
+Loading a skill still asks for approval the first time, as it does for any skill.
 
 ## Develop
 
 ```bash
+git clone https://github.com/manojlds/skillwell.git && cd skillwell && npm install
+npm link                          # `skillwell` on your PATH, running src/ directly
 npm test && npm run typecheck
 ```
 
-The research and the Claude Code experiments behind the design are in
-[docs/research.md](docs/research.md) and [docs/spike-results.md](docs/spike-results.md);
-the throwaway spike server is in `spike/` (`npm run spike:smoke`).
+A checkout runs `src/` through tsx, so edits apply at once; the published package ships the
+compiled `dist/` and needs Node 22 or later. The research and experiments behind the design
+are in [docs/research.md](docs/research.md) and [docs/spike-results.md](docs/spike-results.md).
 
-## Releasing
-
-Releases are published from GitHub Actions only, never from a laptop.
-
-1. Actions → **Release** → *Run workflow* on `main`, choosing a bump (`patch`, `minor`, `major`,
-   a `pre*` bump for an `rc` published under the `next` tag, or `none` to publish the version
-   already in `package.json`).
-2. It runs the checks, bumps the version, publishes to npm, pushes the `release x.y.z` commit
-   and `vx.y.z` tag, and creates a GitHub release with generated notes.
-
-npm authenticates through [trusted publishing](https://docs.npmjs.com/trusted-publishers)
-(OIDC; provenance is attached automatically), configured on npmjs.com for this repo and
-`release.yml`. CI (`ci.yml`) runs typecheck, tests, build and an install of the packed tarball
-on Node 22 and 24 for every push and pull request.
+**Releases** come only from GitHub Actions: Actions → **Release** → *Run workflow*, pick a
+bump. It tests, publishes to npm with [trusted publishing](https://docs.npmjs.com/trusted-publishers)
+and provenance, tags, and writes the GitHub release.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+[Apache-2.0](LICENSE)
