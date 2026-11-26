@@ -11,6 +11,10 @@ import { Listing } from './tiers.ts';
 const MIME: Record<string, string> = { '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.py': 'text/x-python', '.json': 'application/json' };
 const mimeFor = (file: string) => MIME[file.slice(file.lastIndexOf('.'))] ?? 'text/plain';
 
+export const SERVER_INSTRUCTIONS = `skillwell serves the user's skill library. Only a few skills are listed up front.
+Before starting a task that a skill might cover (a file format, a tool, a workflow, a house style), call find_skill with a few keywords.
+If your client lists MCP skills, load a match as skillwell:<name> with the Skill tool. Otherwise call get_skill and follow the text it returns.`;
+
 export type ServerOptions = { library: string; project: string; version: string };
 
 /** One skills catalog for one project, shared by every connection of this process. */
@@ -61,6 +65,13 @@ export class SkillwellService {
     };
   }
 
+  /** By id (`pack/name`), `skillwell:name`, or a bare name (first match). */
+  async resolve(ref: string): Promise<SkillRecord | undefined> {
+    const all = await this.all();
+    const key = ref.replace(/^skillwell:/, '');
+    return all.find((s) => s.id === key) ?? all.find((s) => s.name === key);
+  }
+
   async findSkill(query: string, limit = 8) {
     const hits = search(await this.all(), query, limit);
     const fresh = await this.listing.promote(hits.map((h) => h.id));
@@ -75,13 +86,13 @@ export class SkillwellService {
   }
 
   build(version: string): McpServer {
-    const mcp = new McpServer({ name: 'skillwell', version });
+    const mcp = new McpServer({ name: 'skillwell', version }, { instructions: SERVER_INSTRUCTIONS });
     new SkillsExtension({ source: this.source() }).attach(mcp);
     mcp.registerTool(
       'find_skill',
       {
         description:
-          'Search the skillwell library for skills that are not listed yet. Matches become listed skills (skillwell:<name>) to load with the Skill tool. Returns each match with its folder on disk.',
+          "Search the user's skill library before a task a skill might cover. Returns matches with their folder on disk. Matches become listed MCP skills (skillwell:<name>); if your client has no MCP skills, load one with get_skill.",
         inputSchema: z.object({
           query: z.string().describe('A few keywords describing the task'),
           limit: z.number().int().positive().max(25).optional(),
@@ -92,8 +103,29 @@ export class SkillwellService {
         const text =
           hits.length === 0
             ? 'No skill matches. Do the task without one.'
-            : `${JSON.stringify(hits, null, 2)}\nThese are now listed as skillwell:<name>. Load the best match with the Skill tool.`;
+            : `${JSON.stringify(hits, null, 2)}\nLoad the best match: the Skill tool with skillwell:<name> if your client lists MCP skills, else get_skill.`;
         return { content: [{ type: 'text', text }] };
+      },
+    );
+    mcp.registerTool(
+      'get_skill',
+      {
+        description:
+          'Load a skill from the library by name (as find_skill returned it) and return its instructions. For clients without MCP skills; follow the returned text. Bundled files are in the folder it names.',
+        inputSchema: z.object({ skill: z.string().describe('pack/name, skillwell:name or name') }),
+      },
+      async ({ skill }) => {
+        const record = await this.resolve(skill);
+        if (!record) return { content: [{ type: 'text', text: `No skill "${skill}". Call find_skill first.` }], isError: true };
+        await this.listing.promote([record.id]);
+        const files = Object.keys(record.files).filter((f) => f !== 'SKILL.md').sort();
+        const header = [
+          `skill: ${record.id}`,
+          `folder: ${record.dir}`,
+          files.length ? `files (relative to the folder): ${files.join(', ')}` : 'files: none besides SKILL.md',
+          '',
+        ].join('\n');
+        return { content: [{ type: 'text', text: header + new TextDecoder().decode(record.files['SKILL.md']) }] };
       },
     );
     this.#servers.add(mcp);

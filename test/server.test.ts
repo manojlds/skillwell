@@ -82,3 +82,29 @@ test('remember mode: a found skill is listed by the next server', async () => {
     await second.client.close();
   }
 });
+
+test('get_skill returns the instructions and folder, for clients without MCP skills', async () => {
+  const lib = await sampleLibrary();
+  const project = await tempDir();
+  const { client, skills } = await connect(lib, project);
+  try {
+    const res = await client.callTool({ name: 'get_skill', arguments: { skill: 'skillwell:beta' } });
+    const text = (res.content as { text: string }[])[0]!.text;
+    assert.match(text, /^skill: own\/beta\nfolder: .*skills\/beta\nfiles \(relative to the folder\): scripts\/hello.sh\n/);
+    assert.ok(text.includes(`${path.join(lib, 'skills/beta')}/scripts/hello.sh`));
+    assert.ok((await uris(skills)).includes('skill://own/beta/SKILL.md'), 'get_skill also lists it');
+    const missing = await client.callTool({ name: 'get_skill', arguments: { skill: 'nope' } });
+    assert.equal(missing.isError, true);
+  } finally {
+    await client.close();
+  }
+});
+
+test('the server sends instructions that point at find_skill', async () => {
+  const { client } = await connect(await sampleLibrary(), await tempDir());
+  try {
+    assert.match(client.getInstructions() ?? '', /find_skill/);
+  } finally {
+    await client.close();
+  }
+});

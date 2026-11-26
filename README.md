@@ -20,6 +20,18 @@ skillwell init
 claude mcp add -s user skillwell -- skillwell serve
 ```
 
+## Move your existing skills in
+
+```bash
+skillwell import --dry-run     # what it would take from ~/.claude/skills and ~/.agents/skills
+skillwell import               # copy them in as own/<name>
+skillwell import --move        # copy, then move the originals out so agents stop listing them natively
+skillwell import --undo ~/.skillwell/.imported/<time>   # put them back
+```
+
+Links are followed (a skill reached twice is imported once), and app-managed folders such as
+`~/.claude/skills/synced` are left alone.
+
 ## Use
 
 ```bash
@@ -65,6 +77,9 @@ Commit `.skillwell/` to share pins and learned skills with your team, or gitigno
 - Published skills that break the spec are served fixed, with a note in `doctor`: `name`
   set to the folder name, `description` cut to 1024 characters.
 - Every file carries a sha256 digest; Claude Code refreshes a skill whose files changed.
+- Clients without MCP skills (`claude -p`, the Agent SDK, other agents with MCP tools) use the
+  tools instead: `find_skill` to search, `get_skill` to load the instructions and folder. The
+  server's MCP instructions tell the model to search before a task a skill might cover.
 
 ## Layout
 

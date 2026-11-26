@@ -12,7 +12,8 @@ description: Your skillwell library holds ${total} more skills than are listed. 
 Most skills in the library are not listed up front, to keep context small.
 
 1. Call the \`find_skill\` tool from the skillwell MCP server with a few keywords for the task.
-2. Each match is then listed as \`${ROUTER_NAME}:<name>\`. Load the best one with the Skill tool and follow it.
+2. Each match is then listed as \`${ROUTER_NAME}:<name>\`. Load the best one with the Skill tool and follow it
+   (or call \`get_skill\` if it does not show up as a skill).
 3. If nothing matches, do the task without a skill.
 
 A skill's bundled files (scripts, references) are on disk in the \`dir\` that \`find_skill\` returns.

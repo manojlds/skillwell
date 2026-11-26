@@ -13,6 +13,7 @@ import {
   saveProjectConfig,
   type Promotion,
 } from './config.ts';
+import { defaultImportDirs, planImport, runImport, undoImport } from './import.ts';
 import { Library } from './library.ts';
 import { classify, defaultPackName, installPack, modifiedPacks, removePack } from './packs.ts';
 import { libraryRoot, OWN_DIR, PACKS_DIR, projectRoot } from './paths.ts';
@@ -32,6 +33,10 @@ Library: $SKILLWELL_HOME or ~/.skillwell. Project: $SKILLWELL_PROJECT or the cur
                                add a pack: a folder, a git URL, or owner/repo on GitHub
   update [pack]                fetch packs again and update the lock
   remove <pack>                remove a pack
+  import [dir...] [--move] [--dry-run]
+                               copy skills from ~/.claude/skills and ~/.agents/skills (or dirs)
+                               into the library; --move also takes them out of those folders
+  import --undo <backup>       put moved skills back
   list [--pack p]              list skills
   find <query>                 search the library
   disable|enable <pack|pack/skill>
@@ -97,6 +102,25 @@ Register the server with Claude Code:
       const changed = before?.treeHash !== res.treeHash;
       console.log(`${pack.name}: ${changed ? 'updated' : 'unchanged'}${res.commit ? ` @ ${res.commit.slice(0, 12)}` : ''}`);
     }
+  },
+
+  async import({ lib, args, flags }) {
+    if (typeof flags.undo === 'string') {
+      for (const p of await undoImport(path.resolve(flags.undo))) console.log(`restored ${p}`);
+      return;
+    }
+    const dirs = args.length ? args.map((a) => path.resolve(a)) : defaultImportDirs();
+    const plan = await planImport(lib, dirs);
+    for (const s of plan.skipped) console.log(`skip     ${s.entry} (${s.reason})`);
+    for (const i of plan.items) {
+      const label = i.status === 'import' ? 'import  ' : i.status === 'exists' ? 'exists  ' : 'same as ';
+      console.log(`${label} ${i.entry}${i.status === 'duplicate' ? ` (link to ${i.real})` : ''}${i.status === 'exists' ? ' (own/' + i.name + ' already in the library; left alone)' : ''}`);
+    }
+    if (flags['dry-run']) return;
+    const res = await runImport(lib, plan, { move: Boolean(flags.move) });
+    console.log(`imported ${res.imported.length} skill(s) as own/<name>`);
+    if (res.backup) console.log(`originals moved to ${res.backup}\nundo: skillwell import --undo ${res.backup}`);
+    else if (res.imported.length) console.log('originals left in place; agents still list them natively until you re-run with --move');
   },
 
   async remove({ lib, args }) {
@@ -224,6 +248,9 @@ async function main(): Promise<void> {
       path: { type: 'string' },
       pack: { type: 'string' },
       all: { type: 'boolean' },
+      move: { type: 'boolean' },
+      'dry-run': { type: 'boolean' },
+      undo: { type: 'string' },
       global: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean' },
