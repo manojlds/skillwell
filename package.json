@@ -9,6 +9,14 @@
     "skills"
   ],
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/manojlds/skillwell.git"
+  },
+  "homepage": "https://github.com/manojlds/skillwell#readme",
+  "bugs": {
+    "url": "https://github.com/manojlds/skillwell/issues"
+  },
   "type": "module",
   "bin": {
     "skillwell": "bin/skillwell.mjs"

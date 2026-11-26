@@ -23,7 +23,7 @@ claude mcp add -s user skillwell -- npx -y skillwell serve
 From a checkout:
 
 ```bash
-git clone <this repo> skillwell && cd skillwell && npm install
+git clone https://github.com/manojlds/skillwell.git && cd skillwell && npm install
 npm link                      # puts `skillwell` on your PATH
 skillwell init
 claude mcp add -s user skillwell -- skillwell serve
