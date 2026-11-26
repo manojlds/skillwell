@@ -1,2 +1,4 @@
 node_modules/
 spike/requests.jsonl
+.claude/settings.local.json
+.skillwell/
