@@ -1,6 +1,6 @@
 {
   "name": "skillwell",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "One skill library for your agents, served over MCP: a few skills listed, the rest found on demand.",
   "keywords": [
     "mcp",
