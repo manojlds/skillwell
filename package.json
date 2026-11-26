@@ -1,21 +1,27 @@
 {
   "name": "skillwell",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node --import tsx src/server.ts",
-    "smoke": "node --import tsx src/smoke.ts",
-    "typecheck": "tsc --noEmit"
+    "skillwell": "node bin/skillwell.mjs",
+    "test": "node --import tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "spike": "node --import tsx spike/server.ts",
+    "spike:smoke": "node --import tsx spike/smoke.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
-    "zod": "^4.6.7"
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7",
+    "tsx": "^4.23.15"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "^26.6.10",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2"
+  },
+  "bin": {
+    "skillwell": "bin/skillwell.mjs"
   }
 }

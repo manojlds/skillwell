@@ -1,0 +1,246 @@
+#!/usr/bin/env node
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import {
+  effectiveSettings,
+  loadLearned,
+  loadLibraryConfig,
+  loadLock,
+  loadProjectConfig,
+  saveLearned,
+  saveLibraryConfig,
+  saveProjectConfig,
+  type Promotion,
+} from './config.ts';
+import { Library } from './library.ts';
+import { classify, defaultPackName, installPack, modifiedPacks, removePack } from './packs.ts';
+import { libraryRoot, OWN_DIR, PACKS_DIR, projectRoot } from './paths.ts';
+import { search } from './search.ts';
+import { serve } from './server.ts';
+import { sortLearned, topLearned } from './tiers.ts';
+
+const VERSION = '0.1.0';
+
+const HELP = `skillwell ${VERSION}: one skill library, served over MCP
+
+Library: $SKILLWELL_HOME or ~/.skillwell. Project: $SKILLWELL_PROJECT or the current folder.
+
+  init                         create the library
+  serve                        run the MCP server on stdio (what .mcp.json runs)
+  add <source> [--as name] [--ref r] [--path sub]
+                               add a pack: a folder, a git URL, or owner/repo on GitHub
+  update [pack]                fetch packs again and update the lock
+  remove <pack>                remove a pack
+  list [--pack p]              list skills
+  find <query>                 search the library
+  disable|enable <pack|pack/skill>
+  pin|unpin <pack/skill>       always list a skill in this project
+  learned                      skills this project remembers, and which are listed
+  forget <pack/skill|--all>    drop remembered skills
+  promotion <session|remember> [--global]
+                               keep found skills for the session, or remember them per project
+  doctor                       check packs against the lock and report problems
+`;
+
+type Ctx = { lib: string; project: string; args: string[]; flags: Record<string, string | boolean | undefined> };
+
+async function knownIds(lib: string): Promise<Set<string>> {
+  return new Set((await new Library(lib).scan({ disabled: [] })).map((s) => s.id));
+}
+
+async function requireSkillId(lib: string, id: string | undefined): Promise<string> {
+  if (!id || !id.includes('/')) throw new Error('give a skill id: <pack>/<skill> (see `skillwell list`)');
+  if (!(await knownIds(lib)).has(id)) throw new Error(`no skill "${id}" in the library`);
+  return id;
+}
+
+const commands: Record<string, (c: Ctx) => Promise<void>> = {
+  async init({ lib }) {
+    await mkdir(path.join(lib, OWN_DIR), { recursive: true });
+    await mkdir(path.join(lib, PACKS_DIR), { recursive: true });
+    await saveLibraryConfig(lib, await loadLibraryConfig(lib));
+    console.log(`library ready at ${lib}
+Put your own skills in ${path.join(lib, OWN_DIR)}/<name>/SKILL.md.
+Register the server with Claude Code:
+  claude mcp add -s user skillwell -- skillwell serve`);
+  },
+
+  async serve({ lib, project }) {
+    serve({ library: lib, project, version: VERSION });
+  },
+
+  async add({ lib, args, flags }) {
+    const source = args[0];
+    if (!source) throw new Error('usage: skillwell add <source> [--as name] [--ref r] [--path sub]');
+    const { fetch, url } = classify(source);
+    const name = typeof flags.as === 'string' ? flags.as : defaultPackName(source);
+    const res = await installPack(lib, {
+      name,
+      source: url,
+      fetch,
+      ref: typeof flags.ref === 'string' ? flags.ref : undefined,
+      path: typeof flags.path === 'string' ? flags.path : undefined,
+    });
+    console.log(`added pack ${res.pack}${res.commit ? ` @ ${res.commit.slice(0, 12)}` : ''}: ${res.skills.length} skills`);
+    for (const s of res.skills) console.log(`  ${res.pack}/${s}`);
+  },
+
+  async update({ lib, args }) {
+    const config = await loadLibraryConfig(lib);
+    const packs = args[0] ? config.packs.filter((p) => p.name === args[0]) : config.packs;
+    if (args[0] && packs.length === 0) throw new Error(`no pack named "${args[0]}"`);
+    const lock = await loadLock(lib);
+    for (const pack of packs) {
+      const before = lock.packs[pack.name];
+      const res = await installPack(lib, pack);
+      const changed = before?.treeHash !== res.treeHash;
+      console.log(`${pack.name}: ${changed ? 'updated' : 'unchanged'}${res.commit ? ` @ ${res.commit.slice(0, 12)}` : ''}`);
+    }
+  },
+
+  async remove({ lib, args }) {
+    if (!args[0]) throw new Error('usage: skillwell remove <pack>');
+    await removePack(lib, args[0]);
+    console.log(`removed pack ${args[0]}`);
+  },
+
+  async list({ lib, project, flags }) {
+    const config = await loadLibraryConfig(lib);
+    const library = new Library(lib);
+    const skills = await library.scan({ disabled: [] });
+    const disabled = new Set(config.disabled);
+    const proj = await loadProjectConfig(project);
+    const pinned = new Set(proj.pinned);
+    for (const s of skills) {
+      if (typeof flags.pack === 'string' && s.pack !== flags.pack) continue;
+      const tags = [disabled.has(s.id) || disabled.has(s.pack) ? 'disabled' : '', pinned.has(s.id) ? 'pinned' : ''].filter(Boolean);
+      console.log(`${s.id}${tags.length ? ` [${tags.join(', ')}]` : ''}\n    ${s.description}`);
+    }
+    for (const w of library.warnings) console.error(`warning: ${w.id}: ${w.message}`);
+  },
+
+  async find({ lib, args }) {
+    const config = await loadLibraryConfig(lib);
+    const hits = search(await new Library(lib).scan(config), args.join(' '));
+    if (hits.length === 0) console.log('no matches');
+    for (const s of hits) console.log(`${s.id}\n    ${s.description}`);
+  },
+
+  async disable({ lib, args }) {
+    if (!args[0]) throw new Error('usage: skillwell disable <pack|pack/skill>');
+    const config = await loadLibraryConfig(lib);
+    if (!config.disabled.includes(args[0])) config.disabled.push(args[0]);
+    await saveLibraryConfig(lib, config);
+    console.log(`disabled ${args[0]}`);
+  },
+
+  async enable({ lib, args }) {
+    if (!args[0]) throw new Error('usage: skillwell enable <pack|pack/skill>');
+    const config = await loadLibraryConfig(lib);
+    config.disabled = config.disabled.filter((d) => d !== args[0]);
+    await saveLibraryConfig(lib, config);
+    console.log(`enabled ${args[0]}`);
+  },
+
+  async pin({ lib, project, args }) {
+    const id = await requireSkillId(lib, args[0]);
+    const proj = await loadProjectConfig(project);
+    if (!proj.pinned.includes(id)) proj.pinned.push(id);
+    await saveProjectConfig(project, proj);
+    console.log(`pinned ${id} in ${project}`);
+  },
+
+  async unpin({ project, args }) {
+    const proj = await loadProjectConfig(project);
+    proj.pinned = proj.pinned.filter((p) => p !== args[0]);
+    await saveProjectConfig(project, proj);
+    console.log(`unpinned ${args[0]}`);
+  },
+
+  async learned({ lib, project }) {
+    const settings = effectiveSettings(await loadLibraryConfig(lib), await loadProjectConfig(project));
+    const learned = sortLearned(await loadLearned(project));
+    const listed = new Set(topLearned(learned, settings.learnedCap).map((e) => e.id));
+    console.log(`promotion: ${settings.promotion}, cap: ${settings.learnedCap}`);
+    if (learned.length === 0) console.log('nothing learned yet');
+    for (const e of learned) console.log(`${listed.has(e.id) ? 'listed     ' : 'search-only'}  ${e.id}  (last used ${e.lastUsed})`);
+  },
+
+  async forget({ project, args, flags }) {
+    const learned = await loadLearned(project);
+    const keep = flags.all ? [] : learned.filter((e) => e.id !== args[0]);
+    if (!flags.all && keep.length === learned.length) throw new Error(`"${args[0]}" is not learned in this project`);
+    await saveLearned(project, keep);
+    console.log(flags.all ? 'forgot every learned skill' : `forgot ${args[0]}`);
+  },
+
+  async promotion({ lib, project, args, flags }) {
+    const mode = args[0] as Promotion;
+    if (mode !== 'session' && mode !== 'remember') throw new Error('usage: skillwell promotion <session|remember> [--global]');
+    if (flags.global) {
+      const config = await loadLibraryConfig(lib);
+      config.promotion = mode;
+      await saveLibraryConfig(lib, config);
+      console.log(`library default promotion: ${mode}`);
+    } else {
+      const proj = await loadProjectConfig(project);
+      proj.promotion = mode;
+      await saveProjectConfig(project, proj);
+      console.log(`promotion for ${project}: ${mode}`);
+    }
+  },
+
+  async doctor({ lib, project }) {
+    let problems = 0;
+    const library = new Library(lib);
+    const skills = await library.scan(await loadLibraryConfig(lib));
+    for (const w of library.warnings) {
+      if (w.kind === 'error') problems++;
+      console.log(`${w.kind === 'error' ? 'skill' : 'note '} ${w.id}: ${w.message}${w.kind === 'error' ? ' (not served)' : ''}`);
+    }
+    for (const name of await modifiedPacks(lib)) {
+      problems++;
+      console.log(`pack ${name}: files differ from the lock (edited by hand?). Run \`skillwell update ${name}\` to restore.`);
+    }
+    const ids = new Set(skills.map((s) => s.id));
+    for (const id of (await loadProjectConfig(project)).pinned) {
+      if (!ids.has(id)) {
+        problems++;
+        console.log(`pinned ${id}: not in the library (or disabled)`);
+      }
+    }
+    console.log(problems === 0 ? `ok: ${skills.length} skills` : `${problems} problem(s)`);
+    if (problems > 0) process.exitCode = 2;
+  },
+};
+
+async function main(): Promise<void> {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: {
+      as: { type: 'string' },
+      ref: { type: 'string' },
+      path: { type: 'string' },
+      pack: { type: 'string' },
+      all: { type: 'boolean' },
+      global: { type: 'boolean' },
+      help: { type: 'boolean', short: 'h' },
+      version: { type: 'boolean' },
+    },
+  });
+  if (values.version) return void console.log(VERSION);
+  const [name, ...args] = positionals;
+  const command = name ? commands[name] : undefined;
+  if (!command || values.help) {
+    console.log(HELP);
+    if (name && !command) process.exitCode = 1;
+    return;
+  }
+  await command({ lib: libraryRoot(), project: projectRoot(), args, flags: values });
+}
+
+main().catch((e: Error) => {
+  console.error(`skillwell: ${e.message}`);
+  process.exitCode = 1;
+});

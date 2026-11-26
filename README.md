@@ -2,35 +2,89 @@
 
 One well of agent skills, served over MCP to every agent you use.
 
-skillwell is an experiment: one skill library, many sources, pinned and trusted, shared
-across agents, built on the MCP Skills extension (SEP-2640, `io.modelcontextprotocol/skills`).
+Keep every skill you use in one library: your own and packs from git or local folders,
+locked to a commit and a tree hash. skillwell serves them through the MCP Skills extension
+(SEP-2640, `io.modelcontextprotocol/skills`). Only a few skills are listed up front, so a
+large library costs almost no context; the agent finds the rest with `find_skill`, and
+each match becomes a real skill for the rest of the session.
 
-Status: spike done. See [docs/spike-results.md](docs/spike-results.md), plus
-[docs/research.md](docs/research.md) and [docs/spike-plan.md](docs/spike-plan.md).
+Works today with Claude Code ≥ v2.1.331 in interactive sessions (MCP skills are a public
+beta; not in `claude -p`, cloud sessions or the Agent SDK).
 
-## Spike
+## Install
 
 ```bash
-npm install
-npm run smoke      # drives the server with the SDK's SkillsClient
-npm run typecheck
+git clone <this repo> skillwell && cd skillwell && npm install
+npm link                      # puts `skillwell` on your PATH
+skillwell init
+claude mcp add -s user skillwell -- skillwell serve
 ```
 
-`.mcp.json` registers the spike server for Claude Code sessions started in this folder.
-`SKILLWELL_HIDDEN` (default `gamma`) names skills left out of `skills/list`;
-`SKILLWELL_DUMMIES=N` adds N listed placeholder skills. Requests are logged to
-`spike/requests.jsonl`.
+## Use
 
-## The idea
+```bash
+skillwell add anthropics/skills          # GitHub owner/repo
+skillwell add https://host/x.git --ref v2 --path skills --as team
+skillwell add ~/my-skills --as mine      # a local folder (copied; `update` copies again)
+# your own skills: ~/.skillwell/skills/<name>/SKILL.md (pack "own")
 
-- A skillwell server holds the library: your own skills plus packs fetched from local
-  paths, git, or `npx skills`, with a manifest and a lockfile.
-- It serves them over MCP with `skills/list` and `skills/get`. Supporting files are
-  `skill://<skill-path>/<file>` resources with sha256 digests.
-- Any client that supports the extension (Claude Code ≥ v2.1.331, beta) sees the skills as
-  `<server>:<skill>`. Clients without it get plain tools (`find_skill`, `get_skill`) as a
-  fallback.
-- To keep the context small, the server lists only a router skill and the active profile.
-  Other skills are found with `find_skill` and loaded by URI. Whether Claude Code loads an
-  unlisted skill this way was the spike's first question: it does, as a plain resource
-  read (see spike results).
+skillwell list                           # every skill, with [pinned] / [disabled]
+skillwell find merge pdf                 # what find_skill would return
+skillwell update [pack]                  # fetch again, refresh the lock
+skillwell doctor                         # packs vs lock, skills that can't be served
+```
+
+## What gets listed
+
+`skills/list` serves, per project (the folder the server starts in, or `$SKILLWELL_PROJECT`):
+
+| Tier | Listed when | Managed with |
+|---|---|---|
+| Router (`skillwell:skillwell`) | always | built in |
+| Pinned | always, in this project | `skillwell pin/unpin <pack/skill>` |
+| Learned | remembered from earlier sessions, most recently used first, up to `learnedCap` (20) | `skillwell learned`, `skillwell forget <id>/--all` |
+| Found this session | after `find_skill` returns it | automatic |
+
+Everything else is search-only: `skills/get` and resource reads still answer for it.
+
+**Promotion** decides whether found skills are remembered:
+
+```bash
+skillwell promotion session            # this project: found skills last for the session (default)
+skillwell promotion remember           # this project: remember them in .skillwell/learned.yaml
+skillwell promotion remember --global  # library default
+```
+
+Commit `.skillwell/` to share pins and learned skills with your team, or gitignore it.
+
+## How it serves skills
+
+- Skill URIs are `skill://<pack>/<skill>/<file>`; Claude Code shows them as `skillwell:<skill>`.
+- `${CLAUDE_SKILL_DIR}` in a skill's markdown is filled in with its folder on disk (MCP hosts
+  leave it empty), and `find_skill` returns that folder, so bundled scripts run in place.
+- Published skills that break the spec are served fixed, with a note in `doctor`: `name`
+  set to the folder name, `description` cut to 1024 characters.
+- Every file carries a sha256 digest; Claude Code refreshes a skill whose files changed.
+
+## Layout
+
+```
+~/.skillwell/                   ($SKILLWELL_HOME)
+  skillwell.yaml                promotion, learnedCap, packs, disabled
+  skillwell.lock.json           commit + tree hash per pack
+  skills/<name>/                your own skills
+  packs/<pack>/<skill>/         fetched packs
+<project>/.skillwell/
+  config.yaml                   promotion, learnedCap, pinned
+  learned.yaml                  remembered skills and when each was last used
+```
+
+## Develop
+
+```bash
+npm test && npm run typecheck
+```
+
+The research and the Claude Code experiments behind the design are in
+[docs/research.md](docs/research.md) and [docs/spike-results.md](docs/spike-results.md);
+the throwaway spike server is in `spike/` (`npm run spike:smoke`).
