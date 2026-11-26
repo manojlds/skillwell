@@ -13,12 +13,25 @@ beta; not in `claude -p`, cloud sessions or the Agent SDK).
 
 ## Install
 
+Once it's on npm (not published yet):
+
+```bash
+npx skillwell init
+claude mcp add -s user skillwell -- npx -y skillwell serve
+```
+
+From a checkout:
+
 ```bash
 git clone <this repo> skillwell && cd skillwell && npm install
 npm link                      # puts `skillwell` on your PATH
 skillwell init
 claude mcp add -s user skillwell -- skillwell serve
 ```
+
+In a checkout, `bin/skillwell.mjs` runs `src/` through tsx, so edits apply at once. The published
+package ships only the compiled `dist/` (`npm run build`, which `npm pack` and `npm publish` run
+first) and needs Node 22 or later.
 
 ## Move your existing skills in
 

@@ -1,27 +1,43 @@
 {
   "name": "skillwell",
   "version": "0.1.0",
-  "private": true,
+  "description": "One skill library for your agents, served over MCP: a few skills listed, the rest found on demand.",
+  "keywords": [
+    "mcp",
+    "agent-skills",
+    "claude-code",
+    "skills"
+  ],
   "type": "module",
+  "bin": {
+    "skillwell": "bin/skillwell.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "skillwell": "node bin/skillwell.mjs",
     "test": "node --import tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "spike": "node --import tsx spike/server.ts",
-    "spike:smoke": "node --import tsx spike/smoke.ts"
+    "spike:smoke": "node --import tsx spike/smoke.ts",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
     "yaml": "^2.9.1",
-    "zod": "^4.6.7",
-    "tsx": "^4.23.15"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "^26.6.10",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2"
-  },
-  "bin": {
-    "skillwell": "bin/skillwell.mjs"
   }
 }
