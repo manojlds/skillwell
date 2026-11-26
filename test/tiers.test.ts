@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { loadLearned, saveLearned, saveLibraryConfig, saveProjectConfig, DEFAULT_LIBRARY_CONFIG } from '../src/config.ts';
+import { loadLearned, loadLibraryConfig, loadProjectConfig, saveLearned, saveLibraryConfig, saveProjectConfig, DEFAULT_LIBRARY_CONFIG } from '../src/config.ts';
 import { Listing, topLearned } from '../src/tiers.ts';
 import { tempDir } from './helpers.ts';
 
@@ -74,4 +74,13 @@ test('saveLearned round-trips', async () => {
   const project = await tempDir();
   await saveLearned(project, [{ id: 'a/b', lastUsed: '2026-01-01T00:00:00.000Z' }]);
   assert.deepEqual(await loadLearned(project), [{ id: 'a/b', lastUsed: '2026-01-01T00:00:00.000Z' }]);
+});
+
+test("a project's profiles list their skills like pins; unknown profiles are ignored", async () => {
+  const { lib, project, listing } = await setup('session');
+  const config = await loadLibraryConfig(lib);
+  await saveLibraryConfig(lib, { ...config, profiles: { docs: ['tools/pdf', 'own/alpha'] } });
+  await saveProjectConfig(project, { pinned: ['own/beta', 'own/alpha'], profiles: ['docs', 'gone'] });
+  assert.deepEqual([...(await listing.listedIds())].sort(), ['own/alpha', 'own/beta', 'tools/pdf']);
+  assert.deepEqual((await loadProjectConfig(project)).profiles, ['docs', 'gone'], 'round-trips');
 });

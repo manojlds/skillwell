@@ -1,8 +1,8 @@
-import { effectiveSettings, loadLearned, loadLibraryConfig, loadProjectConfig, saveLearned, type LearnedEntry } from './config.ts';
+import { effectiveSettings, loadLearned, pinnedIds, loadLibraryConfig, loadProjectConfig, saveLearned, type LearnedEntry } from './config.ts';
 
 /**
  * Which skills `skills/list` serves for one project, in three tiers plus this session:
- * pinned (always), learned (remembered, capped, least recently used drop out),
+ * pinned (always, including the project's profiles), learned (remembered, capped, least recently used drop out),
  * and skills found during this session.
  */
 export class Listing {
@@ -19,7 +19,7 @@ export class Listing {
 
   async settings() {
     const [lib, proj] = await Promise.all([loadLibraryConfig(this.library), loadProjectConfig(this.project)]);
-    return { ...effectiveSettings(lib, proj), pinned: proj.pinned };
+    return { ...effectiveSettings(lib, proj), pinned: pinnedIds(lib, proj) };
   }
 
   /** Ids listed up front, router excluded. */

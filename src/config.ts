@@ -27,6 +27,8 @@ export type LibraryConfig = {
   packs: PackConfig[];
   /** Skill ids (`pack/skill`) or pack names never served. */
   disabled: string[];
+  /** Named sets of skill ids that a project can switch on together. */
+  profiles: Record<string, string[]>;
 };
 
 export type ProjectConfig = {
@@ -34,6 +36,8 @@ export type ProjectConfig = {
   learnedCap?: number;
   /** Skill ids always listed for this project. */
   pinned: string[];
+  /** Library profiles in use here; their skills are listed as if pinned. */
+  profiles?: string[];
 };
 
 export type LearnedEntry = { id: string; lastUsed: string };
@@ -47,6 +51,7 @@ export const DEFAULT_LIBRARY_CONFIG: LibraryConfig = {
   promoteTop: 2,
   packs: [],
   disabled: [],
+  profiles: {},
 };
 
 async function readText(file: string): Promise<string | undefined> {
@@ -80,7 +85,13 @@ export async function loadLibraryConfig(root: string): Promise<LibraryConfig> {
     promoteTop: typeof r.promoteTop === 'number' ? r.promoteTop : DEFAULT_LIBRARY_CONFIG.promoteTop,
     packs: packs.filter((p) => p && typeof p.name === 'string' && typeof p.source === 'string'),
     disabled: strings(r.disabled),
+    profiles: profileMap(r.profiles),
   };
+}
+
+function profileMap(v: unknown): Record<string, string[]> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, ids]) => [k, strings(ids)]));
 }
 
 export async function saveLibraryConfig(root: string, config: LibraryConfig): Promise<void> {
@@ -104,6 +115,7 @@ export async function loadProjectConfig(project: string): Promise<ProjectConfig>
     promotion: isPromotion(r.promotion) ? r.promotion : undefined,
     learnedCap: typeof r.learnedCap === 'number' ? r.learnedCap : undefined,
     pinned: strings(r.pinned),
+    ...(Array.isArray(r.profiles) ? { profiles: strings(r.profiles) } : {}),
   };
 }
 
@@ -112,6 +124,7 @@ export async function saveProjectConfig(project: string, config: ProjectConfig):
   if (config.promotion) out.promotion = config.promotion;
   if (config.learnedCap !== undefined) out.learnedCap = config.learnedCap;
   out.pinned = config.pinned;
+  if (config.profiles?.length) out.profiles = config.profiles;
   await writeAtomic(path.join(project, PROJECT_DIR, PROJECT_CONFIG), stringify(out));
 }
 
@@ -132,4 +145,10 @@ export function effectiveSettings(lib: LibraryConfig, project: ProjectConfig): {
     promotion: project.promotion ?? lib.promotion,
     learnedCap: project.learnedCap ?? lib.learnedCap,
   };
+}
+
+/** Pinned skills plus every skill in the project's profiles, in that order, without repeats. */
+export function pinnedIds(lib: LibraryConfig, project: ProjectConfig): string[] {
+  const fromProfiles = (project.profiles ?? []).flatMap((name) => lib.profiles[name] ?? []);
+  return [...new Set([...project.pinned, ...fromProfiles])];
 }

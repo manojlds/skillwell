@@ -68,6 +68,16 @@ Everything else is search-only: `skills/get` and resource reads still answer for
 a use ("Do NOT use for PDFs") are left out of the index. Only matches scoring at least two-thirds
 of the best are listed; the rest come back from `find_skill` for `get_skill`.
 
+**Profiles** are named sets of skills in the library that a project can switch on together.
+A profile's skills are listed like pins in every project that uses it:
+
+```bash
+skillwell profile set web agent-browser/agent-browser skills/webapp-testing skills/frontend-design
+skillwell profile use web               # this project lists those three up front
+skillwell profile                        # show profiles and which this project uses
+skillwell profile drop web
+```
+
 **Promotion** decides whether found skills are remembered:
 
 ```bash

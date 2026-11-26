@@ -8,6 +8,7 @@ import {
   loadLibraryConfig,
   loadLock,
   loadProjectConfig,
+  pinnedIds,
   saveLearned,
   saveLibraryConfig,
   saveProjectConfig,
@@ -42,6 +43,11 @@ Library: $SKILLWELL_HOME or ~/.skillwell. Project: $SKILLWELL_PROJECT or the cur
   find <query>                 search the library
   disable|enable <pack|pack/skill>
   pin|unpin <pack/skill>       always list a skill in this project
+  profile                      list profiles (named sets of skills) and which this project uses
+  profile set <name> <pack/skill>...      create or replace a profile
+  profile add|rm <name> <pack/skill>...   change a profile's skills
+  profile delete <name>        delete a profile
+  profile use|drop <name>      list a profile's skills in this project, or stop
   learned                      skills this project remembers, and which are listed
   forget <pack/skill|--all>    drop remembered skills
   promotion <session|remember> [--global]
@@ -139,9 +145,10 @@ Register the server with Claude Code:
     const disabled = new Set(config.disabled);
     const proj = await loadProjectConfig(project);
     const pinned = new Set(proj.pinned);
+    const inProfiles = (id: string) => (proj.profiles ?? []).filter((n) => config.profiles[n]?.includes(id)).map((n) => `profile ${n}`);
     for (const s of skills) {
       if (typeof flags.pack === 'string' && s.pack !== flags.pack) continue;
-      const tags = [disabled.has(s.id) || disabled.has(s.pack) ? 'disabled' : '', pinned.has(s.id) ? 'pinned' : ''].filter(Boolean);
+      const tags = [disabled.has(s.id) || disabled.has(s.pack) ? 'disabled' : '', pinned.has(s.id) ? 'pinned' : '', ...inProfiles(s.id)].filter(Boolean);
       console.log(`${s.id}${tags.length ? ` [${tags.join(', ')}]` : ''}\n    ${s.description}`);
     }
     for (const w of library.warnings) console.error(`warning: ${w.id}: ${w.message}`);
@@ -183,6 +190,77 @@ Register the server with Claude Code:
     proj.pinned = proj.pinned.filter((p) => p !== args[0]);
     await saveProjectConfig(project, proj);
     console.log(`unpinned ${args[0]}`);
+  },
+
+  async profile({ lib, project, args }) {
+    const [action, name, ...ids] = args;
+    const config = await loadLibraryConfig(lib);
+    const proj = await loadProjectConfig(project);
+    const active = new Set(proj.profiles ?? []);
+    const needName = () => {
+      if (!name) throw new Error(`usage: skillwell profile ${action} <name>${['set', 'add', 'rm'].includes(action!) ? ' <pack/skill>...' : ''}`);
+      return name;
+    };
+    const needProfile = () => {
+      const n = needName();
+      if (!config.profiles[n]) throw new Error(`no profile "${n}" (see \`skillwell profile\`)`);
+      return n;
+    };
+    const checkIds = async () => {
+      if (ids.length === 0) throw new Error('give at least one skill id: <pack>/<skill>');
+      for (const id of ids) await requireSkillId(lib, id);
+    };
+    switch (action) {
+      case undefined:
+      case 'list': {
+        const names = Object.keys(config.profiles).sort();
+        if (names.length === 0) console.log('no profiles yet: skillwell profile set <name> <pack/skill>...');
+        for (const n of names) {
+          console.log(`${n}${active.has(n) ? ' [in use here]' : ''}`);
+          for (const id of config.profiles[n]!) console.log(`    ${id}`);
+        }
+        return;
+      }
+      case 'set': {
+        const n = needName();
+        if (!/^[a-z0-9][a-z0-9-]*$/.test(n)) throw new Error('profile names are lowercase letters, digits and dashes');
+        await checkIds();
+        config.profiles[n] = [...new Set(ids)];
+        break;
+      }
+      case 'add': {
+        const n = needProfile();
+        await checkIds();
+        config.profiles[n] = [...new Set([...config.profiles[n]!, ...ids])];
+        break;
+      }
+      case 'rm': {
+        const n = needProfile();
+        config.profiles[n] = config.profiles[n]!.filter((id) => !ids.includes(id));
+        break;
+      }
+      case 'delete': {
+        delete config.profiles[needProfile()];
+        await saveLibraryConfig(lib, config);
+        return void console.log(`deleted profile ${name} (projects that use it now ignore it)`);
+      }
+      case 'use': {
+        active.add(needProfile());
+        proj.profiles = [...active].sort();
+        await saveProjectConfig(project, proj);
+        return void console.log(`using profile ${name} in ${project}: ${config.profiles[name!]!.length} skills listed`);
+      }
+      case 'drop': {
+        if (!active.delete(needName())) throw new Error(`this project doesn't use profile "${name}"`);
+        proj.profiles = [...active].sort();
+        await saveProjectConfig(project, proj);
+        return void console.log(`stopped using profile ${name} in ${project}`);
+      }
+      default:
+        throw new Error(`unknown profile action "${action}": list, set, add, rm, delete, use or drop`);
+    }
+    await saveLibraryConfig(lib, config);
+    console.log(`profile ${name}: ${config.profiles[name!]!.join(', ') || '(empty)'}`);
   },
 
   async learned({ lib, project }) {
@@ -231,7 +309,15 @@ Register the server with Claude Code:
       console.log(`pack ${name}: files differ from the lock (edited by hand?). Run \`skillwell update ${name}\` to restore.`);
     }
     const ids = new Set(skills.map((s) => s.id));
-    for (const id of (await loadProjectConfig(project)).pinned) {
+    const config = await loadLibraryConfig(lib);
+    const proj = await loadProjectConfig(project);
+    for (const n of proj.profiles ?? []) {
+      if (!config.profiles[n]) {
+        problems++;
+        console.log(`profile ${n}: used by this project but not in the library`);
+      }
+    }
+    for (const id of pinnedIds(config, proj)) {
       if (!ids.has(id)) {
         problems++;
         console.log(`pinned ${id}: not in the library (or disabled)`);
