@@ -11,14 +11,38 @@ import { OWN_PACK, PACKS_DIR, ROUTER_NAME } from './paths.ts';
 const run = promisify(execFile);
 const PACK_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
+export type Source = { fetch: FetchKind; url: string; ref?: string; path?: string; skills?: string[] };
+
 /**
- * A folder that exists is local. Otherwise `owner/repo` is GitHub shorthand, anything with a
- * scheme or `git@` is a git URL, and the rest is a (missing) path.
+ * Reads a pack source, in the forms `npx skills add` accepts:
+ * - a folder that exists (always wins)
+ * - `owner/repo`, `owner/repo/sub/path`, `owner/repo@skill` (GitHub)
+ * - `https://github.com/owner/repo/tree/<ref>/<path>` (a folder on a branch or tag)
+ * - `https://skills.sh/owner/repo/skill`
+ * - any other git URL (`https://…`, `ssh://…`, `git@…`, `file://…`)
+ * Anything else is taken as a (missing) local path.
  */
-export function classify(source: string): { fetch: FetchKind; url: string } {
+export function classify(source: string): Source {
   if (existsSync(source)) return { fetch: 'local', url: path.resolve(source) };
-  if (/^[\w.-]+\/[\w.-]+$/.test(source) && !source.startsWith('.')) {
-    return { fetch: 'git', url: `https://github.com/${source}.git` };
+  const gh = (owner: string, repo: string) => `https://github.com/${owner}/${repo.replace(/\.git$/, '')}.git`;
+
+  const short = /^([\w.-]+)\/([\w.-]+)((?:\/[\w.-]+)*)(?:@([\w.-]+))?$/.exec(source);
+  if (short && !source.startsWith('.')) {
+    const [, owner, repo, sub, skill] = short;
+    return { fetch: 'git', url: gh(owner!, repo!), ...(sub ? { path: sub.slice(1) } : {}), ...(skill ? { skills: [skill] } : {}) };
+  }
+  const tree = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(?:tree|blob)\/([^/]+)(?:\/(.+?))?\/?$/.exec(source);
+  if (tree) {
+    const [, owner, repo, ref, sub] = tree;
+    const dir = sub?.replace(/\/SKILL\.md$/, '');
+    return { fetch: 'git', url: gh(owner!, repo!), ref, ...(dir ? { path: dir } : {}) };
+  }
+  const repoUrl = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)\/?$/.exec(source);
+  if (repoUrl) return { fetch: 'git', url: gh(repoUrl[1]!, repoUrl[2]!) };
+  const hub = /^https?:\/\/(?:www\.)?skills\.sh\/([\w.-]+)\/([\w.-]+)(?:\/([\w.-]+))?\/?$/.exec(source);
+  if (hub) {
+    const [, owner, repo, skill] = hub;
+    return { fetch: 'git', url: gh(owner!, repo!), ...(skill ? { skills: [skill] } : {}) };
   }
   if (/^(https?|ssh|git|file):\/\//.test(source) || source.startsWith('git@')) return { fetch: 'git', url: source };
   return { fetch: 'local', url: path.resolve(source) };
@@ -26,8 +50,17 @@ export function classify(source: string): { fetch: FetchKind; url: string } {
 
 /** A default pack name from the source: the repo or folder name. */
 export function defaultPackName(source: string): string {
-  const base = source.replace(/\.git$/, '').replace(/\/+$/, '').split(/[/:]/).pop() ?? 'pack';
+  const c = classify(source);
+  const from = c.fetch === 'git' ? c.url : source;
+  const base = from.replace(/\.git$/, '').replace(/\/+$/, '').split(/[/:]/).pop() ?? 'pack';
   return base.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'pack';
+}
+
+/** The `name:` in a SKILL.md's frontmatter, if it has one. */
+async function frontmatterName(dir: string): Promise<string | undefined> {
+  const text = await readFile(path.join(dir, 'SKILL.md'), 'utf8');
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
+  return /^name:\s*["']?([^"'\r\n]+?)["']?\s*$/m.exec(fm)?.[1];
 }
 
 /** Folders under `dir` (to depth 4) that hold a SKILL.md, without descending into a skill. */
@@ -95,8 +128,20 @@ export async function installPack(root: string, pack: PackConfig): Promise<AddRe
   if (pack.name === OWN_PACK || pack.name === ROUTER_NAME) throw new Error(`pack name "${pack.name}" is reserved`);
   const fetched = await fetchSource(pack);
   try {
-    const skillDirs = await findSkillDirs(fetched.dir);
+    let skillDirs = await findSkillDirs(fetched.dir);
     if (skillDirs.length === 0) throw new Error(`no SKILL.md found in ${pack.source}${pack.path ? `/${pack.path}` : ''}`);
+    if (pack.skills?.length) {
+      const wanted = new Set(pack.skills);
+      const kept: string[] = [];
+      for (const dir of skillDirs) {
+        const names = [path.basename(dir), await frontmatterName(dir)].filter((n): n is string => !!n && wanted.has(n));
+        if (names.length === 0) continue;
+        kept.push(dir);
+        for (const n of names) wanted.delete(n);
+      }
+      if (wanted.size) throw new Error(`not found in ${pack.source}: ${[...wanted].join(', ')}`);
+      skillDirs = kept;
+    }
     const packsDir = path.join(root, PACKS_DIR);
     const stage = path.join(packsDir, `.stage-${pack.name}-${process.pid}`);
     await rm(stage, { recursive: true, force: true });

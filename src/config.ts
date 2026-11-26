@@ -14,6 +14,8 @@ export type PackConfig = {
   ref?: string;
   /** Subfolder of the source to take skills from. */
   path?: string;
+  /** Only these skills (folder or frontmatter name); all when absent. */
+  skills?: string[];
 };
 
 export type LibraryConfig = {

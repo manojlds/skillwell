@@ -29,8 +29,9 @@ Library: $SKILLWELL_HOME or ~/.skillwell. Project: $SKILLWELL_PROJECT or the cur
 
   init                         create the library
   serve                        run the MCP server on stdio (what .mcp.json runs)
-  add <source> [--as name] [--ref r] [--path sub]
-                               add a pack: a folder, a git URL, or owner/repo on GitHub
+  add <source> [--as name] [--ref r] [--path sub] [--skill s]...
+                               add a pack: a folder, a git URL, owner/repo[/path][@skill],
+                               a github.com/…/tree/<ref>/<path> link, or a skills.sh link
   update [pack]                fetch packs again and update the lock
   remove <pack>                remove a pack
   import [dir...] [--move] [--dry-run]
@@ -48,7 +49,7 @@ Library: $SKILLWELL_HOME or ~/.skillwell. Project: $SKILLWELL_PROJECT or the cur
   doctor                       check packs against the lock and report problems
 `;
 
-type Ctx = { lib: string; project: string; args: string[]; flags: Record<string, string | boolean | undefined> };
+type Ctx = { lib: string; project: string; args: string[]; flags: Record<string, string | string[] | boolean | undefined> };
 
 async function knownIds(lib: string): Promise<Set<string>> {
   return new Set((await new Library(lib).scan({ disabled: [] })).map((s) => s.id));
@@ -77,17 +78,19 @@ Register the server with Claude Code:
 
   async add({ lib, args, flags }) {
     const source = args[0];
-    if (!source) throw new Error('usage: skillwell add <source> [--as name] [--ref r] [--path sub]');
-    const { fetch, url } = classify(source);
+    if (!source) throw new Error('usage: skillwell add <source> [--as name] [--ref r] [--path sub] [--skill s]...');
+    const src = classify(source);
     const name = typeof flags.as === 'string' ? flags.as : defaultPackName(source);
+    const skills = [...(src.skills ?? []), ...(Array.isArray(flags.skill) ? flags.skill : [])];
     const res = await installPack(lib, {
       name,
-      source: url,
-      fetch,
-      ref: typeof flags.ref === 'string' ? flags.ref : undefined,
-      path: typeof flags.path === 'string' ? flags.path : undefined,
+      source: src.url,
+      fetch: src.fetch,
+      ref: typeof flags.ref === 'string' ? flags.ref : src.ref,
+      path: typeof flags.path === 'string' ? flags.path : src.path,
+      ...(skills.length ? { skills: [...new Set(skills)] } : {}),
     });
-    console.log(`added pack ${res.pack}${res.commit ? ` @ ${res.commit.slice(0, 12)}` : ''}: ${res.skills.length} skills`);
+    console.log(`added pack ${res.pack}${res.commit ? ` @ ${res.commit.slice(0, 12)}` : ''}: ${res.skills.length} skill${res.skills.length === 1 ? '' : 's'}`);
     for (const s of res.skills) console.log(`  ${res.pack}/${s}`);
   },
 
@@ -246,6 +249,7 @@ async function main(): Promise<void> {
       as: { type: 'string' },
       ref: { type: 'string' },
       path: { type: 'string' },
+      skill: { type: 'string', multiple: true },
       pack: { type: 'string' },
       all: { type: 'boolean' },
       move: { type: 'boolean' },

@@ -38,6 +38,10 @@ Links are followed (a skill reached twice is imported once), and app-managed fol
 skillwell add anthropics/skills          # GitHub owner/repo
 skillwell add https://host/x.git --ref v2 --path skills --as team
 skillwell add ~/my-skills --as mine      # a local folder (copied; `update` copies again)
+skillwell add anthropics/skills@pdf      # one skill (also --skill, repeatable)
+skillwell add anthropics/skills/skills/pdf
+skillwell add https://github.com/anthropics/skills/tree/main/skills/pdf
+skillwell add https://skills.sh/anthropics/skills/pdf
 # your own skills: ~/.skillwell/skills/<name>/SKILL.md (pack "own")
 
 skillwell list                           # every skill, with [pinned] / [disabled]

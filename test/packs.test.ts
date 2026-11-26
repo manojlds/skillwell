@@ -15,6 +15,41 @@ test('classify: owner/repo, URLs and paths', () => {
   assert.equal(defaultPackName('https://github.com/Acme/Agent_Skills.git'), 'agent-skills');
 });
 
+test('classify: the source forms npx skills accepts', () => {
+  const gh = 'https://github.com/anthropics/skills.git';
+  assert.deepEqual(classify('anthropics/skills/skills/pdf'), { fetch: 'git', url: gh, path: 'skills/pdf' });
+  assert.deepEqual(classify('anthropics/skills@pdf'), { fetch: 'git', url: gh, skills: ['pdf'] });
+  assert.deepEqual(classify('https://github.com/anthropics/skills'), { fetch: 'git', url: gh });
+  assert.deepEqual(classify('https://github.com/anthropics/skills/tree/main/skills/pdf'), {
+    fetch: 'git',
+    url: gh,
+    ref: 'main',
+    path: 'skills/pdf',
+  });
+  assert.deepEqual(classify('https://github.com/anthropics/skills/blob/v1/skills/pdf/SKILL.md'), {
+    fetch: 'git',
+    url: gh,
+    ref: 'v1',
+    path: 'skills/pdf',
+  });
+  assert.deepEqual(classify('https://skills.sh/anthropics/skills/pdf'), { fetch: 'git', url: gh, skills: ['pdf'] });
+  assert.equal(defaultPackName('https://skills.sh/anthropics/skills/pdf'), 'skills');
+  assert.equal(defaultPackName('anthropics/skills/skills/pdf'), 'skills');
+});
+
+test('add with a skill filter keeps only the named skills, by folder or frontmatter name', async () => {
+  const src = await writeTree(await tempDir(), {
+    'skills/pdf/SKILL.md': skillMd('pdf', 'PDFs.'),
+    'skills/word-docs/SKILL.md': skillMd('docx', 'Word.'),
+    'skills/slides/SKILL.md': skillMd('slides', 'Decks.'),
+  });
+  const lib = await tempDir();
+  const res = await installPack(lib, { name: 'some', source: src, fetch: 'local', skills: ['pdf', 'docx'] });
+  assert.deepEqual(res.skills, ['pdf', 'word-docs']);
+  assert.deepEqual((await loadLibraryConfig(lib)).packs[0]?.skills, ['pdf', 'docx'], 'the filter is kept for update');
+  await assert.rejects(installPack(lib, { name: 'some', source: src, fetch: 'local', skills: ['nope'] }), /not found.*nope/);
+});
+
 test('add a local folder: copies every skill, records config and lock', async () => {
   const src = await writeTree(await tempDir(), {
     'skills/pdf/SKILL.md': skillMd('pdf', 'PDFs.'),
