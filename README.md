@@ -135,3 +135,7 @@ npm test && npm run typecheck
 The research and the Claude Code experiments behind the design are in
 [docs/research.md](docs/research.md) and [docs/spike-results.md](docs/spike-results.md);
 the throwaway spike server is in `spike/` (`npm run spike:smoke`).
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).

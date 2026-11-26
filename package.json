@@ -8,6 +8,7 @@
     "claude-code",
     "skills"
   ],
+  "license": "Apache-2.0",
   "type": "module",
   "bin": {
     "skillwell": "bin/skillwell.mjs"
@@ -15,7 +16,8 @@
   "files": [
     "bin",
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=22"
@@ -27,7 +29,8 @@
     "spike": "node --import tsx spike/server.ts",
     "spike:smoke": "node --import tsx spike/smoke.ts",
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "prepublishOnly": "npm run typecheck && npm test"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
