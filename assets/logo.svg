@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="t">
+  <title id="t">skillwell</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#16233a"/><stop offset="1" stop-color="#11303a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop stop-color="#f7c56b" stop-opacity=".55"/><stop offset="1" stop-color="#f7c56b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#7fe0c0"/><stop offset="1" stop-color="#3a9fb0"/>
+    </linearGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#8fa2bd"/><stop offset="1" stop-color="#5f6f89"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+
+  <!-- roof and posts -->
+  <path d="M46 78 128 34l82 44" fill="none" stroke="#f0758a" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M66 74v86M190 74v86" stroke="#c0cddd" stroke-width="9" stroke-linecap="round"/>
+  <!-- crank bar -->
+  <path d="M60 92h136" stroke="#c0cddd" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="128" cy="92" r="9" fill="#16233a" stroke="#c0cddd" stroke-width="5"/>
+  <!-- rope, running behind the skill into the bucket -->
+  <path d="M128 101v34" stroke="#e8d9b8" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- the skill, glowing as it comes up -->
+  <circle cx="128" cy="128" r="40" fill="url(#glow)"/>
+  <g transform="translate(128 130) scale(1.45) translate(-128 -126)">
+    <path d="M128 112l4.4 9.2 10.1 1.3-7.4 7 1.9 10-9-5-9 5 1.9-10-7.4-7 10.1-1.3z" fill="#f7c56b" stroke="#ffe2a8" stroke-width="1.6" stroke-linejoin="round"/>
+  </g>
+  <!-- bucket -->
+  <path d="M104 138h48l-5 20h-38z" fill="#f2b866" stroke="#3a2608" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M104 138h48" stroke="#ffd59a" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- well wall -->
+  <ellipse cx="128" cy="166" rx="74" ry="16" fill="url(#water)" stroke="#d9e2ef" stroke-width="5"/>
+  <path d="M54 166v32c0 10 33 20 74 20s74-10 74-20v-32c0 10-33 18-74 18s-74-8-74-18z" fill="url(#stone)" stroke="#d9e2ef" stroke-width="5" stroke-linejoin="round"/>
+  <g stroke="#3f4d66" stroke-width="3" stroke-linecap="round" fill="none">
+    <path d="M58 192q70 22 140 0"/>
+    <path d="M90 184v14M128 186v14M166 184v14M74 202v10M110 206v12M146 206v12M182 202v10"/>
+  </g>
+</svg>

@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🪣 skillwell
+<img src="assets/logo.svg" width="128" height="128" alt="skillwell logo: a stone well with a glowing star being drawn up in its bucket">
+
+# skillwell
 
 **Every agent skill you own. Almost none of the context.**
 
