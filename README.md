@@ -55,7 +55,7 @@ skillwell doctor                         # packs vs lock, skills that can't be s
 | Router (`skillwell:skillwell`) | always | built in |
 | Pinned | always, in this project | `skillwell pin/unpin <pack/skill>` |
 | Learned | remembered from earlier sessions, most recently used first, up to `learnedCap` (20) | `skillwell learned`, `skillwell forget <id>/--all` |
-| Found this session | after `find_skill` returns it | automatic |
+| Found this session | the best `find_skill` matches (`promoteTop`, default 2) | automatic |
 
 Everything else is search-only: `skills/get` and resource reads still answer for it.
 
@@ -85,7 +85,7 @@ Commit `.skillwell/` to share pins and learned skills with your team, or gitigno
 
 ```
 ~/.skillwell/                   ($SKILLWELL_HOME)
-  skillwell.yaml                promotion, learnedCap, packs, disabled
+  skillwell.yaml                promotion, learnedCap, promoteTop, packs, disabled
   skillwell.lock.json           commit + tree hash per pack
   skills/<name>/                your own skills
   packs/<pack>/<skill>/         fetched packs

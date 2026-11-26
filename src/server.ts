@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { loadLibraryConfig } from './config.ts';
 import { Library, recordForUri, type SkillRecord } from './library.ts';
 import { routerRecord } from './router.ts';
-import { search } from './search.ts';
+import { promotable, rank } from './search.ts';
 import { Listing } from './tiers.ts';
 
 const MIME: Record<string, string> = { '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.py': 'text/x-python', '.json': 'application/json' };
@@ -72,17 +72,23 @@ export class SkillwellService {
     return all.find((s) => s.id === key) ?? all.find((s) => s.name === key);
   }
 
-  async findSkill(query: string, limit = 8) {
-    const hits = search(await this.all(), query, limit);
-    const fresh = await this.listing.promote(hits.map((h) => h.id));
-    if (fresh.length > 0) for (const s of this.#servers) s.sendResourceListChanged();
-    return hits.map((s) => ({
+  async findSkill(query: string, limit = 5) {
+    const hits = rank(await this.all(), query, limit);
+    const { promoteTop } = await loadLibraryConfig(this.library.root);
+    const listed = new Set(promotable(hits, promoteTop).map((h) => h.record.id));
+    await this.promote([...listed]);
+    return hits.map(({ record: s }) => ({
       id: s.id,
       skill: `skillwell:${s.name}`,
       description: s.description,
-      uri: s.entry.uri,
       dir: s.dir,
+      listed: listed.has(s.id),
     }));
+  }
+
+  async promote(ids: string[]): Promise<void> {
+    const fresh = await this.listing.promote(ids);
+    if (fresh.length > 0) for (const s of this.#servers) s.sendResourceListChanged();
   }
 
   build(version: string): McpServer {
@@ -103,7 +109,7 @@ export class SkillwellService {
         const text =
           hits.length === 0
             ? 'No skill matches. Do the task without one.'
-            : `${JSON.stringify(hits, null, 2)}\nLoad the best match: the Skill tool with skillwell:<name> if your client lists MCP skills, else get_skill.`;
+            : `${JSON.stringify(hits, null, 2)}\nMatches with "listed": true are now MCP skills: load the best with the Skill tool as skillwell:<name>. Load any other match (or any match, if your client has no MCP skills) with get_skill.`;
         return { content: [{ type: 'text', text }] };
       },
     );
@@ -117,7 +123,7 @@ export class SkillwellService {
       async ({ skill }) => {
         const record = await this.resolve(skill);
         if (!record) return { content: [{ type: 'text', text: `No skill "${skill}". Call find_skill first.` }], isError: true };
-        await this.listing.promote([record.id]);
+        await this.promote([record.id]);
         const files = Object.keys(record.files).filter((f) => f !== 'SKILL.md').sort();
         const header = [
           `skill: ${record.id}`,

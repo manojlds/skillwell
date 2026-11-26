@@ -2,8 +2,20 @@ import type { SkillRecord } from './library.ts';
 
 const BODY_BYTES = 8192;
 
+export type Hit = { record: SkillRecord; score: number };
+
 /** Lexical ranking: whole-term hits in the name beat the description, which beat the body. */
 export function search(skills: readonly SkillRecord[], query: string, limit = 8): SkillRecord[] {
+  return rank(skills, query, limit).map((h) => h.record);
+}
+
+/** The hits worth listing: at most `top`, each scoring at least half the best. */
+export function promotable(hits: readonly Hit[], top: number): Hit[] {
+  const best = hits[0]?.score ?? 0;
+  return hits.slice(0, Math.max(0, top)).filter((h) => h.score * 2 >= best);
+}
+
+export function rank(skills: readonly SkillRecord[], query: string, limit = 8): Hit[] {
   const terms = query
     .toLowerCase()
     .split(/[^a-z0-9]+/)
@@ -28,5 +40,5 @@ export function search(skills: readonly SkillRecord[], query: string, limit = 8)
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || a.s.id.localeCompare(b.s.id))
     .slice(0, limit)
-    .map((x) => x.s);
+    .map((x) => ({ record: x.s, score: x.score }));
 }

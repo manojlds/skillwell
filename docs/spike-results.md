@@ -85,3 +85,22 @@ approval, `/skills` entry. It costs context only from the moment it is found.
   this session has found. Everything else is one `find_skill` away.
 - Promotion is per connection (one stdio server per session). Whether promoted skills stay
   promoted across sessions is a design choice (session-only vs. "learned" per project).
+
+## 6. Unprompted discovery with the real server (2026-11-26)
+
+Library: 24 skills (4 imported from `~/.claude/skills` / `~/.agents/skills`, 20 from
+`anthropics/skills`), nothing pinned, so only the router is listed. Prompts never mention
+skillwell.
+
+- "Write a short 3P update for my team: …" → `find_skill` → `Skill(skillwell:internal-comms)`,
+  then a resource read of its `examples/3p-updates.md`; the reply followed the 3P format.
+- "What colours and fonts should I use so a slide looks on-brand for Anthropic?" →
+  `find_skill` → `Skill(skillwell:brand-guidelines)`; the reply used its palette and fonts.
+
+The router description plus the server instructions are enough for the model to search first.
+
+Problem found: `find_skill` promoted every hit (8), so two searches listed 10 skills
+(~1.7k tokens), several irrelevant. Now only the best `promoteTop` (default 2) hits scoring
+at least half the best are listed; the rest are returned with `"listed": false` and load
+with `get_skill`. Rerun of the 3P prompt: only `skillwell:internal-comms` (~120 tokens) and
+the router (~50) listed.

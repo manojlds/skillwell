@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { Library, normalizeSkillMd, recordForUri } from '../src/library.ts';
-import { search } from '../src/search.ts';
+import { promotable, rank, search } from '../src/search.ts';
 import { sampleLibrary } from './helpers.ts';
 
 test('scan reads own skills as pack "own" and packs by folder', async () => {
@@ -77,4 +77,17 @@ test('a skill whose name differs from its folder, or whose description is too lo
 test('normalizeSkillMd leaves a valid SKILL.md byte for byte', () => {
   const bytes = new TextEncoder().encode('---\nname: a\ndescription: ok\n---\nbody');
   assert.equal(normalizeSkillMd(bytes, 'a').bytes, bytes);
+});
+
+test('promotable keeps at most `top` hits scoring at least half the best', () => {
+  const r = (id: string) => ({ id }) as never;
+  const hits = [
+    { record: r('a'), score: 20 },
+    { record: r('b'), score: 10 },
+    { record: r('c'), score: 9 },
+  ];
+  assert.deepEqual(promotable(hits, 2).map((h) => h.score), [20, 10]);
+  assert.deepEqual(promotable(hits, 5).map((h) => h.score), [20, 10]);
+  assert.deepEqual(promotable(hits, 0), []);
+  assert.equal(rank([], 'x').length, 0);
 });

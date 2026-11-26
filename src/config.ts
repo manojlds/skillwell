@@ -20,6 +20,8 @@ export type LibraryConfig = {
   promotion: Promotion;
   /** Most remembered skills listed per project; least recently used drop to search-only. */
   learnedCap: number;
+  /** How many of find_skill's best matches become listed skills. */
+  promoteTop: number;
   packs: PackConfig[];
   /** Skill ids (`pack/skill`) or pack names never served. */
   disabled: string[];
@@ -40,6 +42,7 @@ export type LibraryLock = { packs: Record<string, LockEntry> };
 export const DEFAULT_LIBRARY_CONFIG: LibraryConfig = {
   promotion: 'session',
   learnedCap: 20,
+  promoteTop: 2,
   packs: [],
   disabled: [],
 };
@@ -72,6 +75,7 @@ export async function loadLibraryConfig(root: string): Promise<LibraryConfig> {
   return {
     promotion: isPromotion(r.promotion) ? r.promotion : DEFAULT_LIBRARY_CONFIG.promotion,
     learnedCap: typeof r.learnedCap === 'number' ? r.learnedCap : DEFAULT_LIBRARY_CONFIG.learnedCap,
+    promoteTop: typeof r.promoteTop === 'number' ? r.promoteTop : DEFAULT_LIBRARY_CONFIG.promoteTop,
     packs: packs.filter((p) => p && typeof p.name === 'string' && typeof p.source === 'string'),
     disabled: strings(r.disabled),
   };

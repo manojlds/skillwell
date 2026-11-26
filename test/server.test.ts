@@ -54,10 +54,11 @@ test('find_skill promotes its hits, notifies, and returns the folder on disk', a
   try {
     const res = await client.callTool({ name: 'find_skill', arguments: { query: 'pirate haiku' } });
     const text = (res.content as { type: string; text: string }[])[0]!.text;
-    const hits = JSON.parse(text.slice(0, text.lastIndexOf(']') + 1)) as { id: string; dir: string; skill: string }[];
+    const hits = JSON.parse(text.slice(0, text.lastIndexOf(']') + 1)) as { id: string; dir: string; skill: string; listed: boolean }[];
     assert.equal(hits[0]?.id, 'tools/haiku');
     assert.equal(hits[0]?.skill, 'skillwell:haiku');
     assert.equal(hits[0]?.dir, path.join(lib, 'packs/tools/haiku'));
+    assert.equal(hits[0]?.listed, true);
     assert.ok((await uris(skills)).includes('skill://tools/haiku/SKILL.md'));
     for (let i = 0; i < 50 && changed === 0; i++) await new Promise((r) => setTimeout(r, 20));
     assert.ok(changed > 0, 'resources/list_changed was sent');
@@ -104,6 +105,24 @@ test('the server sends instructions that point at find_skill', async () => {
   const { client } = await connect(await sampleLibrary(), await tempDir());
   try {
     assert.match(client.getInstructions() ?? '', /find_skill/);
+  } finally {
+    await client.close();
+  }
+});
+
+test('find_skill lists only its best matches; weaker ones stay loadable with get_skill', async () => {
+  const lib = await sampleLibrary();
+  const project = await tempDir();
+  const { client, skills } = await connect(lib, project);
+  try {
+    // "use" appears in every description; "pdf" only in one.
+    const res = await client.callTool({ name: 'find_skill', arguments: { query: 'use pdf' } });
+    const text = (res.content as { text: string }[])[0]!.text;
+    const hits = JSON.parse(text.slice(0, text.lastIndexOf(']') + 1)) as { id: string; listed: boolean }[];
+    assert.ok(hits.length > 2, text);
+    assert.deepEqual(hits.filter((h) => h.listed).map((h) => h.id), ['tools/pdf']);
+    const listed = await uris(skills);
+    assert.deepEqual(listed, ['skill://skillwell/SKILL.md', 'skill://tools/pdf/SKILL.md']);
   } finally {
     await client.close();
   }
