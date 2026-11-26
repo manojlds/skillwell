@@ -115,8 +115,8 @@ test('find_skill lists only its best matches; weaker ones stay loadable with get
   const project = await tempDir();
   const { client, skills } = await connect(lib, project);
   try {
-    // "use" appears in every description; "pdf" only in one.
-    const res = await client.callTool({ name: 'find_skill', arguments: { query: 'use pdf' } });
+    // "pdf" names one skill; "version" and "check" each touch a weaker one.
+    const res = await client.callTool({ name: 'find_skill', arguments: { query: 'pdf version check' } });
     const text = (res.content as { text: string }[])[0]!.text;
     const hits = JSON.parse(text.slice(0, text.lastIndexOf(']') + 1)) as { id: string; listed: boolean }[];
     assert.ok(hits.length > 2, text);

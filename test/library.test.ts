@@ -3,7 +3,8 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { Library, normalizeSkillMd, recordForUri } from '../src/library.ts';
-import { promotable, rank, search } from '../src/search.ts';
+import { promotable, rank, search, stem } from '../src/search.ts';
+import type { SkillRecord } from '../src/library.ts';
 import { sampleLibrary } from './helpers.ts';
 
 test('scan reads own skills as pack "own" and packs by folder', async () => {
@@ -79,15 +80,29 @@ test('normalizeSkillMd leaves a valid SKILL.md byte for byte', () => {
   assert.equal(normalizeSkillMd(bytes, 'a').bytes, bytes);
 });
 
-test('promotable keeps at most `top` hits scoring at least half the best', () => {
+test('rank stems, skips stopwords, and ignores what a description disclaims', () => {
+  const rec = (name: string, description: string) =>
+    ({ id: `p/${name}`, name, description, files: {} }) as unknown as SkillRecord;
+  const skills = [
+    rec('pdf', 'Merge, split and fill PDF files.'),
+    rec('docx', 'Create Word documents. Do NOT use for PDFs.'),
+    rec('notes', 'Take meeting notes.'),
+  ];
+  assert.deepEqual(rank(skills, 'merging pdfs').map((h) => h.record.id), ['p/pdf']);
+  assert.deepEqual(rank(skills, 'the with for'), []);
+  assert.equal(stem('merging'), stem('merges'));
+  assert.equal(stem('files'), stem('file'));
+});
+
+test('promotable keeps at most `top` hits scoring at least two-thirds of the best', () => {
   const r = (id: string) => ({ id }) as never;
   const hits = [
-    { record: r('a'), score: 20 },
-    { record: r('b'), score: 10 },
-    { record: r('c'), score: 9 },
+    { record: r('a'), score: 30 },
+    { record: r('b'), score: 20 },
+    { record: r('c'), score: 19 },
   ];
-  assert.deepEqual(promotable(hits, 2).map((h) => h.score), [20, 10]);
-  assert.deepEqual(promotable(hits, 5).map((h) => h.score), [20, 10]);
+  assert.deepEqual(promotable(hits, 1).map((h) => h.score), [30]);
+  assert.deepEqual(promotable(hits, 5).map((h) => h.score), [30, 20]);
   assert.deepEqual(promotable(hits, 0), []);
   assert.equal(rank([], 'x').length, 0);
 });

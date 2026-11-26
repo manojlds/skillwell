@@ -59,6 +59,11 @@ skillwell doctor                         # packs vs lock, skills that can't be s
 
 Everything else is search-only: `skills/get` and resource reads still answer for it.
 
+**Search** ranks with BM25F over each skill's name, description and the start of its SKILL.md
+(name counts most), with light stemming and stopwords. Sentences in a description that disclaim
+a use ("Do NOT use for PDFs") are left out of the index. Only matches scoring at least two-thirds
+of the best are listed; the rest come back from `find_skill` for `get_skill`.
+
 **Promotion** decides whether found skills are remembered:
 
 ```bash
